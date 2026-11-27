@@ -1,0 +1,30 @@
+title = "edumanage-portal gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for known-safe paths and placeholder values"
+paths = [
+    '''(^|/)\.tools/''',
+    '''(^|/)node_modules/''',
+    '''(^|/)dist/''',
+    '''(^|/)build/''',
+    '''(^|/)bin/''',
+    '''(^|/)obj/''',
+    '''\.lock$''',
+    '''package-lock\.json$''',
+    '''(^|/)\.gitleaks\.toml$''',
+    '''(^|/)\.agents/skills/auth0/references/''',
+    '''(^|/)AUTH0_[A-Z_]+_SETUP\.md$''',
+    '''(^|/)docs/superpowers/specs/''',
+    '''(^|/)\.superpowers/''',
+    '''(^|/)\.vs/''',
+]
+regexes = [
+    '''EXAMPLE''',
+    '''example\.com''',
+    '''your[-_]?(api[-_]?key|secret|token|password)''',
+    '''xxxxxxxx''',
+    '''<[A-Z_]+>''',
+]
