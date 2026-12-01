@@ -7,7 +7,7 @@ import App from './App.vue'
 import router from './router'
 import { useWorkoutStore } from './stores/workoutStore'
 import { initApiAuth } from './services/apiClient'
-import { getPasswordAuthToken } from './composables/usePasswordAuth'
+import { getPasswordAuthToken, passwordLogout } from './composables/usePasswordAuth'
 
 const app = createApp(App)
 
@@ -35,7 +35,15 @@ initApiAuth(
       return getPasswordAuthToken()
     }
   },
-  () => (app.config.globalProperties.$auth0 as ReturnType<typeof createAuth0>).logout({ logoutParams: { returnTo: window.location.origin + '/login' } }),
+  () => {
+    passwordLogout()
+    const auth0 = app.config.globalProperties.$auth0 as ReturnType<typeof createAuth0>
+    if (auth0.isAuthenticated.value) {
+      auth0.logout({ logoutParams: { returnTo: window.location.origin + '/login' } })
+    } else if (window.location.pathname !== '/login') {
+      window.location.href = '/login'
+    }
+  },
 )
 
 const workoutStore = useWorkoutStore()
