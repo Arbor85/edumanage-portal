@@ -53,7 +53,9 @@
       "Bash(npm show *)",
       "Bash(git add *)",
       "Bash(git commit -m ' *)",
-      "Bash(node scripts/download-exercise-images.js)"
+      "Bash(node scripts/download-exercise-images.js)",
+      "Bash(grep -c \"availability\\\\|Availability\" src/pages/organizer/buildings/components/BuildingFormModal.vue)",
+      "Bash(grep -c \"availability\\\\|Availability\" src/pages/organizer/buildings/components/BuildingCard.vue)"
     ]
   },
   "enableAllProjectMcpServers": true,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import type { Component } from 'vue'
-import { List, LayoutGrid, Calendar } from '@lucide/vue'
+import { List, LayoutGrid, Calendar, Table } from '@lucide/vue'
 
 const props = defineProps<{
   modelValue: string
@@ -10,7 +10,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [val: string] }>()
 
-const icons: Record<string, Component> = { list: List, kanban: LayoutGrid, calendar: Calendar }
+const icons: Record<string, Component> = { list: List, kanban: LayoutGrid, calendar: Calendar, grid: LayoutGrid, table: Table }
 
 onMounted(() => {
   if (props.storageKey) {

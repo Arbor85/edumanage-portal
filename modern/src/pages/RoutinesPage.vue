@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Plus, Pencil, Dumbbell } from '@lucide/vue'
+import { Plus, Dumbbell, Pencil, RotateCw } from '@lucide/vue'
 import AppLayout from '../components/layout/AppLayout.vue'
-import SkeletonLoader from '../components/SkeletonLoader.vue'
+import EntityToolbar from '../components/entity-list/EntityToolbar.vue'
+import EntityGrid from '../components/entity-list/EntityGrid.vue'
+import EntityGridCard from '../components/entity-list/EntityGridCard.vue'
+import EntityTable from '../components/entity-list/EntityTable.vue'
+import type { EntityColumn } from '../components/entity-list/EntityTable.vue'
 import RoutineFormModal from './RoutinesPage/components/RoutineFormModal.vue'
 import { useRoutineStore } from '../stores/routineStore'
 import { useExerciseStore } from '../stores/exerciseStore'
 import { useToast } from '../composables/useToast'
+import { coverFor } from '../utils/entityCover'
 import type { RoutineOut } from '../types'
 
 const route = useRoute()
@@ -17,6 +22,7 @@ const exerciseStore = useExerciseStore()
 const toast = useToast()
 
 const search = ref('')
+const view = ref<'grid' | 'table'>('grid')
 const isCreateOpen = ref(false)
 const editTarget = ref<RoutineOut | null>(null)
 
@@ -60,51 +66,55 @@ const filtered = computed(() =>
     !search.value || r.name?.toLowerCase().includes(search.value.toLowerCase())
   )
 )
+
+const initialLoading = computed(() => routineStore.isLoading && routineStore.routines.length === 0)
+
+const columns: EntityColumn<RoutineOut>[] = [
+  { key: 'name', label: 'Name', sortable: true },
+  { key: 'exercises', label: 'Exercises', align: 'right', sortable: true, sortFn: (a, b) => (a.excercises?.length ?? 0) - (b.excercises?.length ?? 0) },
+  { key: 'note', label: 'Note' },
+]
 </script>
 
 <template>
   <AppLayout>
-    <div class="max-w-2xl mx-auto">
-      <!-- Page header -->
+    <div class="w-full">
       <div class="pt-2 pb-4 flex items-end justify-between">
         <div>
           <p class="text-xs font-bold tracking-widest uppercase text-text-muted mb-1">Your workouts</p>
           <h1 class="text-3xl font-black text-text-primary dark:text-white">Routines</h1>
         </div>
-        <button
-          class="flex items-center gap-1.5 px-4 h-10 bg-primary text-white font-bold text-sm rounded-xl
-                 shadow-glow hover:bg-primary-dark active:scale-[0.97] transition-all"
-          @click="openCreate"
-        >
-          <Plus class="w-4 h-4" />
-          New Routine
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            class="w-10 h-10 flex items-center justify-center rounded-xl bg-surface-card border border-white/10
+                   text-text-secondary hover:text-white hover:border-white/20 active:scale-[0.97] transition-all
+                   disabled:opacity-50 disabled:cursor-not-allowed"
+            :disabled="routineStore.isLoading"
+            aria-label="Refresh routines"
+            @click="routineStore.fetch()"
+          >
+            <RotateCw class="w-4 h-4" :class="{ 'animate-spin': routineStore.isLoading }" />
+          </button>
+          <button
+            class="flex items-center gap-1.5 px-4 h-10 bg-primary text-white font-bold text-sm rounded-xl
+                   shadow-glow hover:bg-primary-dark active:scale-[0.97] transition-all"
+            @click="openCreate"
+          >
+            <Plus class="w-4 h-4" />
+            New Routine
+          </button>
+        </div>
       </div>
 
-      <!-- Search -->
-      <div class="relative mb-4">
-        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="8" stroke-width="2" />
-            <path d="M21 21l-4.35-4.35" stroke-width="2" stroke-linecap="round" />
-          </svg>
-        </span>
-        <input
-          v-model="search"
-          placeholder="Search routines…"
-          class="w-full pl-10 pr-4 h-11 bg-surface-input border border-white/5 rounded-xl
-                 text-sm text-white placeholder:text-text-muted outline-none
-                 focus-visible:ring-2 focus-visible:ring-primary/50 transition-all"
-        />
-      </div>
+      <EntityToolbar
+        v-model:search="search"
+        v-model:view="view"
+        :views="[{ value: 'grid', label: 'Grid' }, { value: 'table', label: 'Table' }]"
+        storage-key="routines-view"
+        search-placeholder="Search routines…"
+      />
 
-      <!-- Loading -->
-      <div v-if="routineStore.isLoading" class="flex flex-col gap-3">
-        <SkeletonLoader v-for="i in 4" :key="i" height="80px" rounded="rounded-2xl" />
-      </div>
-
-      <!-- Empty state -->
-      <div v-else-if="!filtered.length" class="text-center py-16">
+      <div v-if="!initialLoading && !filtered.length" class="text-center py-16">
         <Dumbbell class="w-10 h-10 text-text-muted mx-auto mb-3" />
         <p class="text-lg font-bold text-white mb-1">
           {{ routineStore.routines.length === 0 ? 'No routines yet' : 'No matches' }}
@@ -124,35 +134,81 @@ const filtered = computed(() =>
         </button>
       </div>
 
-      <!-- Routine cards -->
-      <div v-else class="flex flex-col gap-3">
-        <div
-          v-for="routine in filtered"
-          :key="routine.id ?? ''"
-          class="bg-surface-card border border-white/5 rounded-2xl p-4 flex items-center gap-4
-                 hover:-translate-y-0.5 hover:border-white/10 hover:shadow-lg
-                 active:scale-[0.99] transition-all"
-        >
-          <div class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-            <Dumbbell class="w-5 h-5 text-primary" />
-          </div>
-          <div class="flex-1 min-w-0">
-            <p class="font-bold text-white truncate">{{ routine.name }}</p>
-            <p class="text-xs text-text-muted mt-0.5">
-              {{ routine.excercises?.length ?? 0 }}
-              exercise{{ (routine.excercises?.length ?? 0) !== 1 ? 's' : '' }}
-              <span v-if="routine.note"> · {{ routine.note }}</span>
-            </p>
-          </div>
-          <button
-            class="w-8 h-8 rounded-lg text-text-muted hover:text-white hover:bg-white/10
-                   flex items-center justify-center transition-all flex-shrink-0"
-            @click="openEdit(routine)"
+      <template v-else>
+        <Transition name="view-swap" mode="out-in">
+          <EntityGrid
+            v-if="view === 'grid'"
+            key="grid"
+            :items="filtered"
+            :row-key="(r: RoutineOut) => r.id ?? ''"
+            :loading="initialLoading"
           >
-            <Pencil class="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+            <template #default="{ item }">
+              <EntityGridCard :cover-seed="item.name" @click="openEdit(item)">
+                <template #cover-icon>
+                  <Dumbbell class="w-10 h-10 text-white/90" />
+                </template>
+                <template #cover-actions>
+                  <button
+                    class="w-8 h-8 rounded-lg bg-black/20 text-white/90 backdrop-blur-sm hover:bg-black/40
+                           flex items-center justify-center"
+                    aria-label="Edit routine"
+                    @click="openEdit(item)"
+                  >
+                    <Pencil class="w-3.5 h-3.5" />
+                  </button>
+                </template>
+                <template #title>
+                  <p class="font-bold text-white truncate">{{ item.name }}</p>
+                </template>
+                <template #meta>
+                  <p class="text-xs text-text-muted mt-1 line-clamp-2">
+                    {{ item.excercises?.length ?? 0 }}
+                    exercise{{ (item.excercises?.length ?? 0) !== 1 ? 's' : '' }}
+                    <span v-if="item.note"> · {{ item.note }}</span>
+                  </p>
+                </template>
+              </EntityGridCard>
+            </template>
+          </EntityGrid>
+          <EntityTable
+            v-else
+            key="table"
+            :items="filtered"
+            :columns="columns"
+            :row-key="(r: RoutineOut) => r.id ?? ''"
+            :loading="initialLoading"
+            @row-click="openEdit"
+          >
+            <template #cell-name="{ item }">
+              <div class="flex items-center gap-3 min-w-0">
+                <span
+                  class="w-7 h-7 rounded-lg shrink-0"
+                  :style="{ background: coverFor(item.name) }"
+                  aria-hidden="true"
+                />
+                <span class="font-semibold text-white truncate">{{ item.name }}</span>
+              </div>
+            </template>
+            <template #cell-exercises="{ item }">
+              <span class="text-text-muted tabular-nums">{{ item.excercises?.length ?? 0 }}</span>
+            </template>
+            <template #cell-note="{ item }">
+              <span class="line-clamp-1 max-w-md text-text-secondary">{{ item.note || '—' }}</span>
+            </template>
+            <template #actions="{ item }">
+              <button
+                class="w-8 h-8 rounded-lg text-text-muted hover:text-white hover:bg-white/10
+                       flex items-center justify-center transition-all ml-auto"
+                aria-label="Edit routine"
+                @click="openEdit(item)"
+              >
+                <Pencil class="w-3.5 h-3.5" />
+              </button>
+            </template>
+          </EntityTable>
+        </Transition>
+      </template>
     </div>
 
     <RoutineFormModal
@@ -162,3 +218,17 @@ const filtered = computed(() =>
     />
   </AppLayout>
 </template>
+
+<style scoped>
+.view-swap-enter-active,
+.view-swap-leave-active {
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.view-swap-enter-from { opacity: 0; transform: translateY(6px); }
+.view-swap-leave-to { opacity: 0; transform: translateY(-6px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .view-swap-enter-active,
+  .view-swap-leave-active { transition: none; }
+}
+</style>

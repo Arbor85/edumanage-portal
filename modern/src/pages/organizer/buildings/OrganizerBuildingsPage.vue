@@ -4,13 +4,17 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSchedulePlanStore } from '../../../stores/schedulePlanStore'
 import { useToast } from '../../../composables/useToast'
 import PageHeader from '../../../components/layout/PageHeader.vue'
-import ListSearchBar from '../../../components/ListSearchBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import ConfirmDialog from '../../../components/ConfirmDialog.vue'
 import BaseButton from '../../../components/BaseButton.vue'
+import EntityToolbar from '../../../components/entity-list/EntityToolbar.vue'
+import EntityGrid from '../../../components/entity-list/EntityGrid.vue'
+import EntityTable from '../../../components/entity-list/EntityTable.vue'
+import type { EntityColumn } from '../../../components/entity-list/EntityTable.vue'
 import BuildingCard from './components/BuildingCard.vue'
 import BuildingFormModal from './components/BuildingFormModal.vue'
-import { Building2, Plus } from '@lucide/vue'
+import { coverFor } from '../../../utils/entityCover'
+import { Building2, Plus, Pencil, Trash2 } from '@lucide/vue'
 import type { BuildingOut, BuildingAvailabilityCreate } from '../../../types'
 
 const route = useRoute()
@@ -19,6 +23,7 @@ const store = useSchedulePlanStore()
 const toast = useToast()
 
 const search = ref('')
+const view = ref<'grid' | 'table'>('grid')
 const isFormOpen = ref(false)
 const editTarget = ref<BuildingOut | null>(null)
 const deleteTarget = ref<BuildingOut | null>(null)
@@ -51,6 +56,8 @@ const filtered = computed(() =>
   )
 )
 
+const initialLoading = computed(() => store.isLoading && store.buildings.length === 0)
+
 function openCreate() {
   editTarget.value = null
   isFormOpen.value = true
@@ -82,6 +89,12 @@ async function handleAddAvailability(buildingId: string, payload: BuildingAvaila
 async function handleDeleteAvailability(buildingId: string, slotId: string) {
   await store.deleteBuildingAvailability(buildingId, slotId)
 }
+
+const columns: EntityColumn<BuildingOut>[] = [
+  { key: 'name', label: 'Name', sortable: true },
+  { key: 'address', label: 'Address', sortable: true },
+  { key: 'capacity', label: 'Capacity', align: 'right', sortable: true },
+]
 </script>
 
 <template>
@@ -92,17 +105,19 @@ async function handleDeleteAvailability(buildingId: string, slotId: string) {
       </BaseButton>
     </PageHeader>
 
-    <div class="mb-5">
-      <ListSearchBar
-        v-model="search"
-        placeholder="Search buildings…"
-        :loading="store.isLoading"
-        @refresh="store.fetchBuildings()"
-      />
-    </div>
+    <EntityToolbar
+      v-model:search="search"
+      v-model:view="view"
+      :views="[{ value: 'grid', label: 'Grid' }, { value: 'table', label: 'Table' }]"
+      storage-key="organizer-buildings-view"
+      search-placeholder="Search buildings…"
+      show-refresh
+      :loading="store.isLoading"
+      @refresh="store.fetchBuildings()"
+    />
 
     <EmptyState
-      v-if="filtered.length === 0 && !store.isLoading"
+      v-if="!initialLoading && !filtered.length"
       :icon="Building2"
       :title="search ? 'No buildings match' : 'No buildings yet'"
       :description="search ? 'Try a different search term.' : 'Add a building to start scheduling sessions.'"
@@ -110,19 +125,68 @@ async function handleDeleteAvailability(buildingId: string, slotId: string) {
       @action="openCreate"
     />
 
-    <div class="flex flex-col gap-3">
-      <BuildingCard
-        v-for="building in filtered"
-        :key="building.id"
-        :building="building"
-        :availabilities="store.buildingAvailabilities[building.id] ?? []"
-        @edit="openEdit"
-        @delete="deleteTarget = building"
-        @expand="store.fetchBuildingAvailability(building.id)"
-        @add-availability="(payload) => handleAddAvailability(building.id, payload)"
-        @delete-availability="(slotId) => handleDeleteAvailability(building.id, slotId)"
-      />
-    </div>
+    <Transition v-else name="view-swap" mode="out-in">
+      <EntityGrid
+        v-if="view === 'grid'"
+        key="grid"
+        :items="filtered"
+        :row-key="(b: BuildingOut) => b.id"
+        :loading="initialLoading"
+        skeleton-height="240px"
+      >
+        <template #default="{ item }">
+          <BuildingCard
+            :building="item"
+            :availabilities="store.buildingAvailabilities[item.id] ?? []"
+            @edit="openEdit"
+            @delete="deleteTarget = item"
+            @expand="store.fetchBuildingAvailability(item.id)"
+            @add-availability="(payload) => handleAddAvailability(item.id, payload)"
+            @delete-availability="(slotId) => handleDeleteAvailability(item.id, slotId)"
+          />
+        </template>
+      </EntityGrid>
+      <EntityTable
+        v-else
+        key="table"
+        :items="filtered"
+        :columns="columns"
+        :row-key="(b: BuildingOut) => b.id"
+        :loading="initialLoading"
+        @row-click="openEdit"
+      >
+        <template #cell-name="{ item }">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-7 h-7 rounded-lg shrink-0" :style="{ background: coverFor(item.name) }" aria-hidden="true" />
+            <span class="font-semibold text-white truncate">{{ item.name }}</span>
+          </div>
+        </template>
+        <template #cell-address="{ item }">
+          <span class="text-text-secondary">{{ item.address || '—' }}</span>
+        </template>
+        <template #cell-capacity="{ item }">
+          <span class="text-text-muted tabular-nums">{{ item.capacity ?? '—' }}</span>
+        </template>
+        <template #actions="{ item }">
+          <div class="flex items-center justify-end gap-1">
+            <button
+              class="w-8 h-8 rounded-lg text-text-muted hover:text-white hover:bg-white/10 flex items-center justify-center"
+              aria-label="Edit"
+              @click="openEdit(item)"
+            >
+              <Pencil class="w-3.5 h-3.5" />
+            </button>
+            <button
+              class="w-8 h-8 rounded-lg text-text-muted hover:text-red-400 hover:bg-white/10 flex items-center justify-center"
+              aria-label="Delete"
+              @click="deleteTarget = item"
+            >
+              <Trash2 class="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </template>
+      </EntityTable>
+    </Transition>
 
     <BuildingFormModal
       :open="isFormOpen"
@@ -141,3 +205,14 @@ async function handleDeleteAvailability(buildingId: string, slotId: string) {
     />
   </div>
 </template>
+
+<style scoped>
+.view-swap-enter-active,
+.view-swap-leave-active { transition: opacity 200ms ease, transform 200ms ease; }
+.view-swap-enter-from { opacity: 0; transform: translateY(6px); }
+.view-swap-leave-to { opacity: 0; transform: translateY(-6px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .view-swap-enter-active, .view-swap-leave-active { transition: none; }
+}
+</style>
